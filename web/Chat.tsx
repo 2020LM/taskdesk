@@ -1568,8 +1568,8 @@ export function Chat(props: {
   onCommand: (c: Command, card?: CardRef) => void;
   /** Fork before this message: the new task shows and opens at once. */
   onFork?: (eventId: string) => void;
-  /** Take a queued message back (it hides at once). */
-  onCancelQueued?: (eventId: string) => void;
+  /** Take a queued message back (it hides at once); false when it could not be (the agent read it already). */
+  onCancelQueued?: (eventId: string) => Promise<boolean>;
   /** Retry on a message that did not get through (optimistic.ts `retry`). */
   onRetryUnsent?: (eventId: string) => void;
   /** Edit on a message that did not get through: out of the chat, its text back into the reply box. */
@@ -1968,7 +1968,7 @@ export function Chat(props: {
     });
   };
   const cancelQueued = (eventId: string) =>
-    props.onCancelQueued ? props.onCancelQueued(eventId) : void api.cancelQueued(task.id, eventId).catch((e: Error) => flashNote(e.message));
+    props.onCancelQueued ? props.onCancelQueued(eventId) : api.cancelQueued(task.id, eventId).then(() => true, (e: Error) => (flashNote(e.message), false));
 
   const { composing, onOpenComposer } = props;
   const [titleOpen, setTitleOpen] = useState(false);
@@ -2026,10 +2026,10 @@ export function Chat(props: {
     onOpenComposer();
   };
   // Edit a queued message (like Claude's desktop app): it leaves the queue and comes back into the reply box.
-  const editQueued = (ev: Extract<ChatEvent, { kind: "user" }>) => {
+  const editQueued = async (ev: Extract<ChatEvent, { kind: "user" }>) => {
     if (ev.local) {
       if (props.onDiscardUnsent?.(ev.id) == null) return;
-    } else cancelQueued(ev.id);
+    } else if (!(await cancelQueued(ev.id))) return;
     restoreMessage(ev.text, ev.id);
   };
   // A label deleted from the text (select and delete, cut) takes its image out of the strip above, like its X does.
